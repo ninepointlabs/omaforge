@@ -31,11 +31,12 @@ ApplicationWindow {
     palette.mid: theme.border
     palette.dark: theme.border
 
-    // 0 installed, 1 explore, 2 search, 3 starred, 4 backups, 5 settings
+    // 0 installed, 1 explore, 2 search, 3 starred, 4 backups, 5 downloads, 6 settings
     property int pageIndex: 0
-    readonly property var tabs: ["Installed", "Explore", "Search", "Starred", "Backups"]
+    readonly property var tabs: ["Installed", "Explore", "Search", "Starred", "Backups", "Downloads"]
     readonly property int backupsPage: 4
-    readonly property int settingsPage: 5
+    readonly property int downloadsPage: 5
+    readonly property int settingsPage: 6
     // Below this the sidebar narrows and rows and toolbars fold their extra actions into menus.
     readonly property bool narrow: width < 1000
     readonly property real pageWidth: width - (narrow ? 190 : 240) - 1
@@ -49,6 +50,7 @@ ApplicationWindow {
         pageIndex = i
         if (i === 1) backend.ensureExplore()
         if (i === backupsPage) backend.loadBackups()
+        if (i === downloadsPage) backend.loadDownloads()
     }
 
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
@@ -61,6 +63,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+3"; onActivated: win.go(2) }
     Shortcut { sequence: "Ctrl+4"; onActivated: win.go(3) }
     Shortcut { sequence: "Ctrl+5"; onActivated: win.go(4) }
+    Shortcut { sequence: "Ctrl+6"; onActivated: win.go(5) }
     Shortcut { sequence: "Ctrl+,"; onActivated: win.go(win.settingsPage) }
     Shortcut { sequence: "F1"; onActivated: about.open() }
     Shortcut { sequence: "Alt+Down"; onActivated: win.stepClient(1) }
@@ -69,6 +72,9 @@ ApplicationWindow {
     Connections {
         target: backend
         function onToast(kind, message) { toast.show(kind, message) }
+        function onZipNeedsConfirm(path, title, message, clientKey) {
+            confirm.ask(title, message, "Install anyway", true, function () { backend.installZip(path, clientKey, true) })
+        }
     }
     readonly property string clientKey: backend.currentClient
     onClientKeyChanged: {
@@ -229,7 +235,8 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 // Only when really squeezed: a rounding error must not elide the label.
                                 width: tab.width - 8 < implicitWidth - 1 ? tab.width - 8 : implicitWidth
-                                text: win.tabs[tab.index] + (tab.index === 0 && backend.updateCount ? "  " + backend.updateCount : "")
+                                text: win.tabs[tab.index] + (tab.index === 0 && backend.updateCount ? "  " + backend.updateCount
+                                                             : tab.index === win.downloadsPage && backend.downloadCount ? "  " + backend.downloadCount : "")
                                 color: win.pageIndex === tab.index ? theme.foreground : theme.dim
                             }
                             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: theme.accent; visible: win.pageIndex === tab.index }
@@ -298,12 +305,20 @@ ApplicationWindow {
                     onImportRequested: importDialog.open()
                     onConfirm: function (t, m, c, d, a) { confirm.ask(t, m, c, d, a) }
                     onShowDetails: function (a) { details.show(a) }
+                    onShowVersions: function (a) { versions.show(a) }
                 }
                 ExplorePage { id: explore; room: win.pageWidth; onShowDetails: function (a) { details.show(a) } }
                 SearchPage { id: search; room: win.pageWidth; onShowDetails: function (a) { details.show(a) } }
                 StarredPage { id: starredPage; room: win.pageWidth; onShowDetails: function (a) { details.show(a) } }
                 BackupsPage { room: win.pageWidth; onConfirm: function (t, m, c, d, a) { confirm.ask(t, m, c, d, a) } }
-                SettingsPage { onAddFolderRequested: folderDialog.open(); onAboutRequested: about.open() }
+                DownloadsPage { id: downloadsPage; room: win.pageWidth; onConfirm: function (t, m, c, d, a) { confirm.ask(t, m, c, d, a) } }
+                SettingsPage {
+                    id: settingsPage
+                    onAddFolderRequested: folderDialog.open()
+                    onAboutRequested: about.open()
+                    onDownloadsFolderRequested: downloadsFolderDialog.open()
+                    onCurseForgeImportRequested: cfImport.show()
+                }
             }
 
             // Status bar.
@@ -332,7 +347,7 @@ ApplicationWindow {
                     anchors.rightMargin: 16
                     dim: true
                     font.pixelSize: 11
-                    text: backend.busy ? (backend.status || "Working") + "…" : "Ctrl+R check · Ctrl+U update all · Ctrl+2 explore · Ctrl+K search · Ctrl+F filter · F1 about"
+                    text: backend.busy ? (backend.status || "Working") + "…" : "Ctrl+R check · Ctrl+U update all · Ctrl+2 explore · Ctrl+K search · Ctrl+6 downloads · Ctrl+F filter · F1 about"
                 }
             }
         }
@@ -345,8 +360,40 @@ ApplicationWindow {
         anchors.margins: 20
         anchors.bottomMargin: 40
     }
+    // Drop an addon zip anywhere on the window to install it into the selected client.
+    DropArea {
+        id: drop
+        objectName: "zipDrop"
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onEntered: function (e) { e.accepted = e.hasUrls }
+        onDropped: function (e) {
+            if (e.hasUrls) {
+                backend.dropZips(e.urls)
+                e.acceptProposedAction()
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 10
+            visible: drop.containsDrag
+            color: Qt.rgba(0, 0, 0, 0.35)
+            border.color: theme.accent
+            border.width: 2
+            radius: 6
+            Label2 {
+                anchors.centerIn: parent
+                text: "Drop an addon zip to install it into " + (backend.client.label || "this client")
+                font.pixelSize: 17
+                color: theme.foreground
+            }
+        }
+    }
+
     Confirm { id: confirm }
     DetailsPopup { id: details; objectName: "details" }
+    VersionsPopup { id: versions; objectName: "versions" }
+    CurseForgeImportPopup { id: cfImport; objectName: "cfImport" }
     About { id: about; objectName: "about" }
 
     FileDialog {
@@ -364,6 +411,11 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: ["Addon lists (*.json)"]
         onAccepted: backend.importList(selectedFile.toString())
+    }
+    FolderDialog {
+        id: downloadsFolderDialog
+        title: "Folder to look in for addon zips"
+        onAccepted: settingsPage.setDownloadsFolder(backend.localPath(selectedFolder.toString()))
     }
     FolderDialog {
         id: folderDialog

@@ -169,19 +169,27 @@ class CurseForge(Provider):
     def resolve(self, addon_id: str, ctx: GameContext, channel: str = "stable") -> Release | None:
         release = super().resolve(addon_id, ctx, channel)
         if release and not release.download_url:
-            # Authors can opt out of third-party distribution; the API then
-            # gives no URL (403 on download-url) and the file is only on curseforge.com.
-            try:
-                url = self._get(f"/mods/{int(addon_id)}/files/{release.extra['file_id']}/download-url", ttl=3600)
-            except HttpError as e:
-                if e.status not in (403, 404):
-                    raise
-                url = None
-            if not url:
-                raise DistributionDisabled(
-                    f"the author of CurseForge addon {addon_id} does not allow downloads in other apps"
-                )
-            release.download_url = url
+            self.fill_download_url(release)
+        return release
+
+    def fill_download_url(self, release: Release) -> Release:
+        """Ask for a file's download URL when the file list gave none.
+
+        Authors can opt out of third-party distribution; the API then gives no
+        URL (403 on download-url) and the file is only on curseforge.com.
+        """
+        try:
+            url = self._get(f"/mods/{int(release.addon_id)}/files/{int(release.extra['file_id'])}/download-url",
+                            ttl=3600)
+        except HttpError as e:
+            if e.status not in (403, 404):
+                raise
+            url = None
+        if not url:
+            raise DistributionDisabled(
+                f"the author of CurseForge addon {release.addon_id} does not allow downloads in other apps"
+            )
+        release.download_url = url
         return release
 
     def alternates(self, addon_id: str, ctx: GameContext) -> tuple[str | None, list[str]]:

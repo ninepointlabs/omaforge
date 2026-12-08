@@ -30,8 +30,9 @@ DEFAULTS: dict = {
     "backups": {"keep": 10, "before_bulk_update": True},
     "network": {"offline": False},
     # Largest addon archive omaforge will download, in MiB. Voice-over packs
-    # (Spoken Audio and the like) ship archives of 500+ MiB.
-    "downloads": {"max_size_mb": 2048},
+    # (Spoken Audio and the like) ship archives of 500+ MiB. `folder` is where the
+    # Downloads tab looks for addon zips; empty means the XDG download folder.
+    "downloads": {"max_size_mb": 2048, "folder": ""},
 }
 
 MIN_DOWNLOAD_MB = 1

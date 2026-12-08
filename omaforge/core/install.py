@@ -11,6 +11,7 @@ import shutil
 import stat
 import uuid
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 from omaforge.core import toc as tocmod
@@ -64,7 +65,8 @@ def extract(zip_path: Path, dest: Path, max_uncompressed: int = MAX_UNCOMPRESSED
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info) as src, open(target, "wb") as out:
                     shutil.copyfileobj(src, out)
-    except zipfile.BadZipFile as e:
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as e:
+        # A damaged archive can open fine and fail only on a member's data (bad CRC, bad deflate stream).
         raise InstallError(f"not a valid zip: {e}") from e
 
     folders = [p.name for p in dest.iterdir() if p.is_dir() and tocmod.any_toc(p)]

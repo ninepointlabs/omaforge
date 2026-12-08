@@ -6,6 +6,10 @@ ScrollView {
     id: page
     signal addFolderRequested()
     signal aboutRequested()
+    signal downloadsFolderRequested()
+    signal curseForgeImportRequested()
+
+    function setDownloadsFolder(path) { downloadsFolder.text = path }
     contentWidth: availableWidth
     clip: true
 
@@ -20,6 +24,7 @@ ScrollView {
         beforeUpdate.checked = s.backupBeforeUpdate
         offline.checked = s.offline
         maxDownload.value = s.maxDownloadMb
+        downloadsFolder.text = s.downloadsFolder
     }
     Component.onCompleted: load()
     onVisibleChanged: if (visible) load()
@@ -83,6 +88,19 @@ ScrollView {
 
         Item { height: 10 }
         SectionTitle { text: "Addon sources" }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Label2 {
+                Layout.fillWidth: true
+                dim: true
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: "Moving from the CurseForge app? omaforge can take over updating the addons it installed. "
+                      + "Its list is only read; nothing is downloaded."
+            }
+            Btn { objectName: "cfImportOpen"; text: "Import from CurseForge app…"; enabled: !backend.busy; onClicked: page.curseForgeImportRequested() }
+        }
         Repeater {
             model: backend.providers
             delegate: RowLayout {
@@ -116,8 +134,29 @@ ScrollView {
         }
 
         Item { height: 10 }
+        SectionTitle { text: "Downloads" }
+        Label2 {
+            Layout.fillWidth: true
+            dim: true
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+            text: "The Downloads tab lists addon zips in this folder. Leave it empty to use your downloads folder."
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Field {
+                id: downloadsFolder
+                objectName: "downloadsFolder"
+                Layout.fillWidth: true
+                placeholderText: page.s.downloadsDefault || "~/Downloads"
+            }
+            Btn { text: "Choose…"; subtle: true; onClicked: page.downloadsFolderRequested() }
+        }
+
+        Item { height: 10 }
         SectionTitle { text: "Backups" }
-        Check { id: beforeUpdate; Layout.fillWidth: true; text: "Back up WTF before updating several addons at once" }
+        Check { id: beforeUpdate; Layout.fillWidth: true; text: "Back up WTF before updating several addons at once or changing an addon's version" }
         Flow {
             Layout.fillWidth: true
             spacing: 10
@@ -174,7 +213,8 @@ ScrollView {
                     backupsKeep: keep.value,
                     backupBeforeUpdate: beforeUpdate.checked,
                     offline: offline.checked,
-                    maxDownloadMb: maxDownload.value
+                    maxDownloadMb: maxDownload.value,
+                    downloadsFolder: downloadsFolder.text
                 })
             }
             Btn { text: "Revert"; subtle: true; onClicked: page.load() }
