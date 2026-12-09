@@ -15,12 +15,13 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QFileSystemWatcher, QObject, QTimer, QUrl, Signal, Slot
 
 from omaforge import __version__, config as configmod
 from omaforge.buildkey import builtin_curseforge_key
 from omaforge.config import ConfigError
 from omaforge.core.describe import clean_html
+from omaforge.core.downloads import downloads_dir as _dl_dir
 from omaforge.core.manager import Manager
 from omaforge.core.models import star_keys, star_record, starred_addon
 
@@ -32,6 +33,11 @@ def markdown_to_html(text: str) -> str:
     doc = QTextDocument()
     doc.setMarkdown(text)
     return clean_html(doc.toHtml())
+
+
+def dl_default() -> Path:
+    """Where the Downloads tab looks when no folder is set."""
+    return _dl_dir({})
 
 
 def _path(url_or_path: str) -> Path:
@@ -48,6 +54,11 @@ class Backend(QObject):
     # back to the top: a star must not do that. Lists of stars get both, see __init__.
     starsChanged = Signal()
     toast = Signal(str, str)  # kind (info, error), message
+    downloadsChanged = Signal()
+    versionsChanged = Signal()
+    cfImportChanged = Signal()
+    # A dropped or listed zip is for another game version: QML asks before installing it.
+    zipNeedsConfirm = Signal(str, str, str, str)  # path, title, message, client key
     _done = Signal(object, object, object)  # callback, result, error
 
     def __init__(self, manager: Manager | None = None, parent=None):
@@ -75,6 +86,18 @@ class Backend(QObject):
         self._config_error_path = ""
         self._state_reported = False
         self._stars: list[dict] = []
+        self._downloads: dict = {"folder": "", "zips": [], "skipped": [], "exists": False}
+        self._versions: dict = {}
+        self._versions_for = ""  # addon key the Versions dialog is waiting for
+        self._cf_import: dict = {}
+        self._cf_import_file = ""
+        # Reload the Downloads list when the folder changes (a finished browser download).
+        self._watcher = QFileSystemWatcher(self)
+        self._watch_timer = QTimer(self)
+        self._watch_timer.setSingleShot(True)
+        self._watch_timer.setInterval(800)
+        self._watch_timer.timeout.connect(self.loadDownloads)
+        self._watcher.directoryChanged.connect(lambda _: self._watch_timer.start())
         self.changed.connect(self.starsChanged)  # whether a star is installed can change with anything
         self._done.connect(self._finish)
         self._run(self._load_clients, self._clients_loaded, "Looking for World of Warcraft")
@@ -206,6 +229,35 @@ class Backend(QObject):
     def detailsLoading(self):
         return bool(self._details_for) and not self._details
 
+    @Property("QVariantList", notify=downloadsChanged)
+    def downloads(self):
+        return self._downloads["zips"]
+
+    @Property("QVariantList", notify=downloadsChanged)
+    def downloadsSkipped(self):
+        return self._downloads["skipped"]
+
+    @Property(str, notify=downloadsChanged)
+    def downloadsFolder(self):
+        return self._downloads["folder"]
+
+    @Property(int, notify=downloadsChanged)
+    def downloadCount(self):
+        """Zips worth a look: not already installed in the selected client."""
+        return sum(1 for z in self._downloads["zips"] if z["status"] != "installed")
+
+    @Property("QVariantMap", notify=versionsChanged)
+    def versionsInfo(self):
+        return self._versions
+
+    @Property(bool, notify=versionsChanged)
+    def versionsLoading(self):
+        return bool(self._versions_for) and not self._versions
+
+    @Property("QVariantMap", notify=cfImportChanged)
+    def cfImport(self):
+        return self._cf_import
+
     @Property(str, notify=changed)
     def configError(self):
         return self._config_error
@@ -233,6 +285,8 @@ class Backend(QObject):
             "backupBeforeUpdate": cfg["backups"]["before_bulk_update"],
             "offline": cfg["network"]["offline"],
             "maxDownloadMb": cfg["downloads"]["max_size_mb"],
+            "downloadsFolder": cfg["downloads"]["folder"],
+            "downloadsDefault": str(dl_default()),
             "configPath": str(configmod.config_path()),
         }
 
@@ -298,6 +352,7 @@ class Backend(QObject):
         self._addons, self._checked, self._backups = [], False, []
         self.changed.emit()
         self.refresh(check=True)
+        self.loadDownloads()
 
     # Addons ---------------------------------------------------------------
     def _set_addons(self, result) -> None:
@@ -601,6 +656,174 @@ class Backend(QObject):
 
         self._run(lambda: self.m.restore(client, backup_id), then, "Restoring WTF")
 
+    # Downloads folder -----------------------------------------------------
+    def _client_by_key(self, key: str):
+        return self.m.client(key) if key else self._client()
+
+    @Slot()
+    def loadDownloads(self) -> None:
+        client, key = self._client(), self._current
+        if client is None:
+            return
+
+        def then(data):
+            if key != self._current:
+                return
+            self._downloads = data
+            folder = data["folder"]
+            watched = self._watcher.directories()
+            if watched != [folder]:
+                if watched:
+                    self._watcher.removePaths(watched)
+                if data["exists"]:
+                    self._watcher.addPath(folder)
+            self.downloadsChanged.emit()
+
+        self._run(lambda: self.m.downloads(client), then)
+
+    def _after_zip(self, rec, client_label: str) -> None:
+        note = f" (was {rec['replaced']})" if rec.get("replaced") else ""
+        if not rec.get("recorded"):
+            note += "; its TOC names no source, so updates aren't checked"
+        self.toast.emit("info", f"Installed {rec['name']} {rec['version'] or ''} into {client_label}{note}")
+        self.refresh()
+        self.loadDownloads()
+
+    @Slot(str, str, bool)
+    def installZip(self, path: str, client_key: str, any_client: bool) -> None:
+        """Install a zip into a client; `any_client` once the user has confirmed a game-version mismatch."""
+        if self.m is None:
+            return
+        try:
+            client = self._client_by_key(client_key)
+        except Exception as e:
+            self.toast.emit("error", str(e))
+            return
+        if client is None:
+            return
+        p = _path(path)
+        self._run(lambda: self.m.install_zip(client, p, any_client=any_client),
+                  lambda rec: self._after_zip(rec, client.label), f"Installing {p.name}")
+
+    @Slot("QVariantList")
+    def dropZips(self, urls) -> None:
+        """Zips dropped on the window: install each into the selected client, asking first on a mismatch."""
+        client = self._client()
+        if client is None:
+            self.toast.emit("error", "No World of Warcraft client selected")
+            return
+        paths = [_path(u.toString() if isinstance(u, QUrl) else str(u)) for u in urls]
+        others = [p.name for p in paths if p.suffix.lower() != ".zip"]
+        if others:
+            self.toast.emit("error", f"Only addon .zip files can be installed: {', '.join(others)}")
+        for p in paths:
+            if p.suffix.lower() != ".zip":
+                continue
+
+            def then(info, p=p):
+                if info["fits"]:
+                    self.installZip(str(p), client.key, False)
+                    return
+                fits = ", ".join(c["label"] for c in info["clients"]) or "no client you have"
+                self.zipNeedsConfirm.emit(
+                    str(p), f"Install {info['title']} into {client.label}?",
+                    f"{p.name} is built for {fits}, not {client.label} "
+                    f"(its TOC says interface {', '.join(map(str, info['interfaces'])) or '?'}). "
+                    "The game may not load it, or may flag it as out of date.", client.key)
+
+            self._run(lambda p=p: self.m.inspect_zip(client, p), then, f"Reading {p.name}")
+
+    # Version history ------------------------------------------------------
+    @Slot(str)
+    def loadVersions(self, key: str) -> None:
+        client = self._client()
+        self._versions_for, self._versions = key, {}
+        self.versionsChanged.emit()
+        if client is None:
+            return
+
+        def work():
+            try:
+                return self.m.versions(client, key)
+            except Exception as e:  # shown in the dialog instead of a toast
+                traceback.print_exc()
+                return {"error": str(e)}
+
+        def then(info):
+            if self._versions_for == key:
+                self._versions = info
+                self.versionsChanged.emit()
+
+        self._run(work, then, "Loading versions")
+
+    @Slot()
+    def closeVersions(self) -> None:
+        self._versions_for, self._versions = "", {}
+        self.versionsChanged.emit()
+
+    @Slot(str, str, bool)
+    def installVersion(self, key: str, release_id: str, pin: bool) -> None:
+        client = self._client()
+        if client is None:
+            return
+
+        def then(res):
+            rec = res["record"]
+            msg = f"Installed {rec['name']} {rec['version']} (was {res['previous'] or '?'})"
+            if res["pinned"]:
+                msg += "; pinned, so Update all keeps this version"
+            elif not res["latest"] and not res["was_pinned"]:
+                msg += "; not pinned, so Update all will replace it"
+            if res["backup"]:
+                msg += " (WTF backed up first)"
+            self.toast.emit("info", msg)
+            if self._versions_for == key:
+                self.loadVersions(key)
+            self.checkUpdates()
+
+        self._run(lambda: self.m.install_version(client, key, release_id, pin=pin), then, "Installing version")
+
+    # CurseForge app import ------------------------------------------------
+    def _cf_run(self, apply: bool) -> None:
+        if self.m is None:
+            return
+        file = self._cf_import_file or None
+
+        def work():
+            try:
+                return self.m.import_curseforge(None, file, apply=apply)
+            except Exception as e:  # shown in the dialog
+                traceback.print_exc()
+                return {"error": str(e)}
+
+        def then(res):
+            self._cf_import = res
+            self.cfImportChanged.emit()
+            if apply and "error" not in res:
+                n = res["applied"]
+                self.toast.emit("info", f"Now tracking {n} addon{'s' if n != 1 else ''} from the CurseForge app"
+                                if n else "Nothing new to track from the CurseForge app")
+                self.refresh(check=True)
+
+        self._run(work, then, "Importing from the CurseForge app" if apply else "Reading the CurseForge app's list")
+
+    @Slot(str)
+    def previewCurseForgeImport(self, url: str) -> None:
+        """Preview; `url` is the app's file when picked by hand, or "" to look for it."""
+        self._cf_import_file = str(_path(url)) if url else ""
+        self._cf_import = {"loading": True}
+        self.cfImportChanged.emit()
+        self._cf_run(False)
+
+    @Slot()
+    def applyCurseForgeImport(self) -> None:
+        self._cf_run(True)
+
+    @Slot()
+    def closeCurseForgeImport(self) -> None:
+        self._cf_import, self._cf_import_file = {}, ""
+        self.cfImportChanged.emit()
+
     # Export / import ------------------------------------------------------
     @Slot(str)
     def exportList(self, url: str) -> None:
@@ -661,6 +884,8 @@ class Backend(QObject):
             cfg["backups"]["keep"] = int(s["backupsKeep"])
             cfg["backups"]["before_bulk_update"] = bool(s["backupBeforeUpdate"])
             cfg["network"]["offline"] = bool(s["offline"])
+            if "downloadsFolder" in s:
+                cfg["downloads"]["folder"] = str(s["downloadsFolder"]).strip()
             if "maxDownloadMb" in s:
                 cfg["downloads"]["max_size_mb"] = min(max(int(s["maxDownloadMb"]), configmod.MIN_DOWNLOAD_MB),
                                                       configmod.MAX_DOWNLOAD_MB)
@@ -672,6 +897,10 @@ class Backend(QObject):
             self.rescan()
 
         self._run(work, then, "Saving settings")
+
+    @Slot(str, result=str)
+    def localPath(self, url: str) -> str:
+        return str(_path(url))
 
     @Slot(str)
     def openPath(self, path: str) -> None:

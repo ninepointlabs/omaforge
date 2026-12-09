@@ -109,7 +109,9 @@ jobs:
             "" \
             "**Debian 13+ / Ubuntu 26.04+:** \`sudo apt install ./omaforge_$v-1_all.deb\`" \
             "" \
-            "**Fedora:** \`sudo dnf install ./omaforge-$v-1.noarch.rpm\`")
+            "**Fedora:** \`sudo dnf install ./omaforge-$v-1.noarch.rpm\`" \
+            "" \
+            "**With [autonomix-cli](https://github.com/ninepointlabs/autonomix-cli):** \`autonomix-cli add https://github.com/$GITHUB_REPOSITORY\`")
           gh release create "$GITHUB_REF_NAME" omaforge* \
             --repo "$GITHUB_REPOSITORY" --title "omaforge $GITHUB_REF_NAME" --generate-notes --notes "$notes"
 

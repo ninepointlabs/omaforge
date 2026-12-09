@@ -328,6 +328,111 @@ def cmd_import(m: Manager, args) -> int:
     return 0 if all(r.ok for r in results) else 1
 
 
+def _date(ts) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(ts)) if ts else ""
+
+
+ZIP_STATUS = {"new": "new", "update": "update", "older": "older", "installed": "installed",
+              "different": "differs"}
+
+
+def cmd_downloads(m: Manager, args) -> int:
+    client = m.client(args.client)
+    data = m.downloads(client)
+    lines = [f"Addon zips in {data['folder']} (compared with {client.label})"]
+    if not data["exists"]:
+        lines.append("that folder doesn't exist; set another with downloads.folder in config.toml")
+    rows = [[z["file"], z["title"], z["version"] or "?", z["installed_version"] or "-", ZIP_STATUS[z["status"]],
+             ", ".join(c["label"] for c in z["clients"]) or "none"] for z in data["zips"]]
+    lines.append("")
+    lines.append(_table(rows, ["FILE", "ADDON", "ZIP", "INSTALLED", "STATUS", "FITS"]) if rows else "no addon zips")
+    if data["skipped"]:
+        lines.append("")
+        lines.append("skipped:")
+        lines += [f"  {s['file']}: {s['reason']}" for s in data["skipped"]]
+    if rows:
+        lines.append("")
+        lines.append("install one with: omaforge install-zip <file>")
+    _out(args, {"client": client.key, **data}, "\n".join(lines))
+    return 0
+
+
+def cmd_install_zip(m: Manager, args) -> int:
+    client = m.client(args.client)
+    path = Path(args.file).expanduser()
+    if not path.is_absolute() and not path.exists():
+        candidate = m.downloads_dir() / args.file  # a bare name from `omaforge downloads`
+        if candidate.exists():
+            path = candidate
+    rec = m.install_zip(client, path, force=args.force)
+    note = f" (was {rec['replaced']})" if rec["replaced"] else ""
+    if not rec["recorded"]:
+        note += "; no source in its TOC, so updates aren't checked"
+    if rec["compat"] != "ok":
+        note += f"; built for another game version than {client.label}"
+    _out(args, rec, f"installed {rec['name']} {rec['version'] or '?'} into {client.label} from {path.name}: "
+         f"{', '.join(rec['folders'])}{note}")
+    return 0
+
+
+def cmd_import_curseforge(m: Manager, args) -> int:
+    client = m.client(args.client) if args.client else None
+    res = m.import_curseforge(client, args.file, apply=not args.dry_run)
+    lines = [f"from {res['source']}"]
+    for g in res["clients"]:
+        rows = [[r["name"], r["version"] or "?", ", ".join(r["folders"]) or "-",
+                 r["status"] + (f" ({r['reason']})" if r["reason"] else "")] for r in g["rows"]]
+        lines += ["", f"{g['label']} ({g['path']})", _table(rows, ["ADDON", "VERSION", "FOLDERS", "STATUS"])
+                  if rows else "(no addons)"]
+    for u in res["unmapped"]:
+        lines += ["", f"not matched to a client: {u['install_path']} ({u['addons']} addons)"]
+    will = res["counts"].get("will track", 0)
+    lines.append("")
+    if args.dry_run:
+        lines.append(f"dry run: {will} addon{'s' if will != 1 else ''} would be tracked; nothing was changed")
+    else:
+        lines.append(f"now tracking {res['applied']} addon{'s' if res['applied'] != 1 else ''} as curseforge:<id>"
+                     if res["applied"] else "nothing new to track")
+    _out(args, res, "\n".join(lines))
+    return 0
+
+
+def cmd_versions(m: Manager, args) -> int:
+    client = m.client(args.client)
+    a = _find_addon(m, client, args.addon)
+    data = m.versions(client, a.key)
+    if not data["history"]:
+        _out(args, data, f"{data['name']}: {data['note']}")
+        return 0
+    rows = []
+    for v in data["versions"]:
+        notes = [n for n, on in (("installed", v["installed"]), ("latest", v["latest"])) if on]
+        if v["blocked"]:
+            notes.append(f"blocked: {v['reason']}")
+        rows.append([v["id"], v["version"], _date(v["date"]), v["channel"], ", ".join(notes)])
+    head = f"{data['name']} ({data['key']}), installed {data['installed'] or '?'}" + (" (pinned)" if data["pinned"] else "")
+    _out(args, data, head + "\n\n" + (_table(rows, ["ID", "VERSION", "DATE", "CHANNEL", "NOTE"]) if rows
+                                       else f"no releases for {client.label}"))
+    return 0
+
+
+def cmd_install_version(m: Manager, args) -> int:
+    client = m.client(args.client)
+    a = _find_addon(m, client, args.addon)
+    res = m.install_version(client, a.key, args.release, pin=not args.no_pin,
+                            backup=False if args.no_backup else None)
+    rec = res["record"]
+    text = f"installed {rec['name']} {rec['version']} (was {res['previous'] or '?'})"
+    if res["backup"]:
+        text += f"\nbacked up WTF to {res['backup']['path']}"
+    if res["pinned"]:
+        text += "\npinned it, so Update all keeps this version; `omaforge unpin` to allow updates again"
+    elif not res["latest"] and not res["was_pinned"]:
+        text += "\nnot pinned: Update all will replace it with the latest"
+    _out(args, res, text)
+    return 0
+
+
 def cmd_roots(m: Manager, args) -> int:
     if args.action == "add":
         root = m.roots_add(args.path)
@@ -436,6 +541,27 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("import", parents=[common], help="install addons from an exported list")
     s.add_argument("file")
     s.set_defaults(fn=cmd_import)
+    s = sub.add_parser("downloads", parents=[common], help="list addon zips in the downloads folder")
+    s.set_defaults(fn=cmd_downloads)
+    s = sub.add_parser("install-zip", parents=[common], help="install an addon zip you downloaded")
+    s.add_argument("file", help="path to the zip, or a file name in the downloads folder")
+    s.add_argument("--force", action="store_true",
+                   help="install even if built for another game version, and take over folders owned by another addon")
+    s.set_defaults(fn=cmd_install_zip)
+    s = sub.add_parser("import-curseforge", parents=[common],
+                       help="track the addons the CurseForge app installed (reads its list; downloads nothing)")
+    s.add_argument("--dry-run", action="store_true", help="show what would be tracked; change nothing")
+    s.add_argument("--file", help="the app's AddonGameInstance.json, if it isn't found")
+    s.set_defaults(fn=cmd_import_curseforge)
+    s = sub.add_parser("versions", parents=[common], help="list an addon's releases")
+    s.add_argument("addon")
+    s.set_defaults(fn=cmd_versions)
+    s = sub.add_parser("install-version", parents=[common], help="install a given release of an addon (and pin it)")
+    s.add_argument("addon")
+    s.add_argument("release", help="release id or version, from `omaforge versions`")
+    s.add_argument("--no-pin", action="store_true", help="don't pin an older release")
+    s.add_argument("--no-backup", action="store_true", help="skip the WTF backup")
+    s.set_defaults(fn=cmd_install_version)
     s = sub.add_parser("roots", parents=[common], help="list, add or remove install roots")
     s.add_argument("action", nargs="?", choices=("list", "add", "remove"), default="list")
     s.add_argument("path", nargs="?")

@@ -89,11 +89,35 @@ size; <kbd>Esc</kbd> or a click outside closes the window.
   Folders a new version no longer ships are removed.
 - **Your control:** pin an addon to keep its version, ignore it, or follow its
   stable, beta or alpha channel.
+- **Version history and rollback:** *Versions…* in an addon's <kbd>⋯</kbd> menu
+  lists its CurseForge or GitHub releases, newest first, with dates and
+  channels. Install any of them; going back to an older one pins the addon so
+  *Update all* doesn't undo it. Files a CurseForge author only offers on
+  curseforge.com are marked and can't be installed. WoWInterface keeps only an
+  addon's latest release, so those addons have no history.
 - **Settings are protected:** `WTF` (SavedVariables, keybindings, client
   settings) is backed up before every bulk update, and any backup can be
   restored from the Backups tab.
 
 ![WTF backups with restore](docs/screenshots/backups.png)
+
+**Zips you downloaded yourself.** The Downloads tab lists the addon zips in
+your downloads folder (the XDG download folder, or one you choose in Settings),
+with a count of the ones not yet installed on the tab. Each row shows the
+addon, the zip's version against the installed one, and the game versions its
+TOC is for. **Install to …** puts it in with the same safe swap as an update,
+and you can also drop a zip anywhere on the window. A zip built for another
+game version asks first. Zips that aren't addons, are damaged, or hold unsafe
+paths or symlinks are skipped. The zip itself is never moved, renamed or
+deleted.
+
+**Moving from the CurseForge app.** *Settings → Import from CurseForge app…*
+reads the app's list of the addons it installed (`AddonGameInstance.json`,
+natively or inside a Wine prefix), matches each one to its folders, and shows
+what it would track, client by client, before anything changes. Importing only
+records those addons as CurseForge addons so omaforge can update them: nothing
+is downloaded or installed, pins and ignores stay as they are, and the app's
+file is only read.
 
 **Looks like Omarchy.** omaforge uses the active Omarchy theme's colors and
 font, and re-themes live when you run `omarchy theme set`. On other desktops it
@@ -223,7 +247,7 @@ systemctl --user enable --now omaforge-update.timer
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | check for updates |
 | <kbd>Ctrl</kbd>+<kbd>U</kbd> | update everything that isn't pinned or ignored |
-| <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>5</kbd> | Installed, Explore, Search, Starred, Backups |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>6</kbd> | Installed, Explore, Search, Starred, Backups, Downloads |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> | search |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | filter installed addons |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | settings |
@@ -247,7 +271,11 @@ the sidebar to see where it lives.
 
 The window works down to 640 pixels wide, so it can be tiled beside another
 one. In a narrow window each addon's channel, Pin, Ignore and Remove move into
-its <kbd>⋯</kbd> menu, and Import and Export into the toolbar's.
+its <kbd>⋯</kbd> menu (where *Versions…* always is), and Import and Export into
+the toolbar's.
+
+Drop an addon zip on the window to install it into the game version selected
+in the sidebar.
 
 **About** (at the bottom of the sidebar, in Settings, or <kbd>F1</kbd>) shows
 the version, license, Nine Point Labs and the support address,
@@ -271,12 +299,26 @@ omaforge channel <addon> beta
 omaforge uninstall <addon>        # asks first for unknown addons; --yes skips
 omaforge backup [create|list|restore <id>]
 omaforge export retail.json && omaforge import retail.json -c forever
+omaforge downloads                # addon zips in the downloads folder
+omaforge install-zip ~/Downloads/Foo-1.2.zip [--force]
+omaforge import-curseforge --dry-run   # what the CurseForge app tracks; then without --dry-run
+omaforge versions <addon>         # releases, newest first
+omaforge install-version <addon> <release-id|version> [--no-pin]
 omaforge setup omarchy [--keybind KEYS] [--remove]
 ```
 
 - Addons can be named by key, folder or title.
 - `-c` picks a client by game (`retail`, `forever`), folder (`classic_beta`) or key.
 - Every command takes `--json` for scripts and `--offline` to use cached data only.
+- `install-zip` takes a path or a file name from `omaforge downloads`. `--force`
+  installs a zip built for another game version and takes over folders another
+  addon owns.
+- `install-version` pins the addon when the release isn't the latest
+  (`--no-pin` doesn't) and backs up `WTF` first when backups before updates are
+  on (`--no-backup` skips it). With `--offline`, `versions` uses cached release
+  lists only.
+- `import-curseforge` looks for the CurseForge app's list itself; `--file`
+  gives it by hand. It never downloads anything, so it works offline.
 
 ## Addon sources
 
@@ -334,6 +376,7 @@ to install. To add a branch without a code change, put rules in
 | `~/.local/share/omaforge/state.json` | what omaforge installed; pins, ignores, channels, stars |
 | `~/.local/share/omaforge/backups/` | WTF snapshots per client |
 | `~/.cache/omaforge/` | cached API responses |
+| `~/.config/CurseForge/agent/GameInstances/AddonGameInstance.json` | the CurseForge app's list (also looked for under `AppData/Roaming` in Wine prefixes); read only by *Import from CurseForge app* and never written |
 
 If `config.toml` or `flavors.toml` can't be read, every command stops with the
 file name and what is wrong, and the app shows the same message with Save

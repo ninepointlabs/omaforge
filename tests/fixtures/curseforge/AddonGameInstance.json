@@ -1,0 +1,62 @@
+[
+  {
+    "installPath": "C:\\Program Files (x86)\\World of Warcraft\\_retail_\\",
+    "name": "World of Warcraft",
+    "gameVersionFlavor": "wow_retail",
+    "someFieldOmaforgeDoesNotKnow": {"nested": [1, 2, 3]},
+    "installedAddons": [
+      {
+        "addonID": 3358,
+        "name": "Deadly Boss Mods (DBM)",
+        "status": 4,
+        "installedFile": {
+          "id": 5001,
+          "displayName": "DBM-12.0.5",
+          "fileName": "DBM-12.0.5.zip",
+          "releaseType": 1,
+          "modules": [{"foldername": "DBM-Core"}, {"foldername": "DBM-GUI"}]
+        }
+      },
+      {
+        "addonID": 4646,
+        "name": "Pawn",
+        "installedFile": {"id": 5002, "displayName": "Pawn 2.14.8", "fileName": "Pawn-2.14.8.zip", "releaseType": 1,
+                          "modules": [{"foldername": "Pawn"}]}
+      },
+      {
+        "addonID": 999,
+        "name": "Gone Addon",
+        "installedFile": {"id": 5003, "displayName": "Gone-1.0", "fileName": "Gone-1.0.zip", "releaseType": 1,
+                          "modules": [{"foldername": "GoneAddon"}]}
+      },
+      {
+        "addonID": 1234,
+        "name": "Clash",
+        "installedFile": {"id": 5004, "displayName": "Clash-3.1", "fileName": "Clash-3.1.zip", "releaseType": 2,
+                          "modules": [{"foldername": "SharedFolder"}]}
+      },
+      {
+        "addonID": 61284,
+        "name": "Details! Damage Meter",
+        "installedFile": {"id": 5005, "displayName": "Details-20260901", "fileName": "Details-20260901.zip",
+                          "releaseType": 1, "modules": [{"foldername": "Details", "fingerprint": 1}]}
+      },
+      {"addonID": "not-a-number", "name": "Ignored: bad id"},
+      {"name": "Ignored: no id at all"},
+      "ignored: not an object"
+    ]
+  },
+  {
+    "installPath": "D:\\Games\\World of Warcraft\\_classic_beta_",
+    "name": "World of Warcraft Forever Beta",
+    "installedAddons": [
+      {"addonID": 4646, "name": "Pawn",
+       "installedFile": {"id": 6001, "displayName": "Pawn-2.14.0", "modules": [{"foldername": "Pawn"}]}}
+    ]
+  },
+  {
+    "installPath": "C:\\Games\\Somewhere Else\\_ptr_\\",
+    "name": "An install omaforge does not know",
+    "installedAddons": [{"addonID": 1, "installedFile": {"displayName": "X-1", "modules": [{"foldername": "X"}]}}]
+  }
+]

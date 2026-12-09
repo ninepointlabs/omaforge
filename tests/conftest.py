@@ -13,6 +13,8 @@ def xdg(tmp_path, monkeypatch):
     """Keep every test away from the real ~/.config, ~/.local and ~/.cache."""
     for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(var, str(tmp_path / "xdg" / var.lower()))
+    # The Downloads tab must never list the real ~/Downloads.
+    monkeypatch.setenv("XDG_DOWNLOAD_DIR", str(tmp_path / "xdg" / "downloads"))
     for var in ("OMAFORGE_GITHUB_TOKEN", "OMAFORGE_WAGO_API_KEY", "OMAFORGE_CURSEFORGE_API_KEY", "WINEPREFIX"):
         monkeypatch.delenv(var, raising=False)
     # Release builds embed a CurseForge key; tests must not see (or use) it.

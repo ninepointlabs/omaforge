@@ -9,6 +9,7 @@ ColumnLayout {
     signal importRequested()
     signal confirm(string title, string message, string confirmText, bool dangerous, var action)
     signal showDetails(var addon)
+    signal showVersions(var addon)
 
     property string filter: ""
     // The width the window has for this page. The narrow layouts follow this, not the page's
@@ -111,7 +112,7 @@ ColumnLayout {
             readonly property var a: modelData
             readonly property bool canUpdate: a.update_available && !a.pinned && !a.ignored
             // Narrow rows keep Update and put channel, Pin, Ignore and Remove in a menu.
-            readonly property bool roomy: page.room >= 32 + 42 + 160 + 130 + 92 + 74 + 78 + 78 + removeProbe.implicitWidth + 6 * 12
+            readonly property bool roomy: page.room >= 32 + 42 + 160 + 130 + 92 + 74 + 78 + 78 + removeProbe.implicitWidth + 38 + 7 * 12
             width: list.width
             height: 58
             color: hover.hovered ? theme.surface : "transparent"
@@ -242,9 +243,17 @@ ColumnLayout {
                     enabled: !backend.busy
                     onClicked: page.askRemove(row.a)
                 }
+                // Wide rows show every other action as a button; Versions… lives in this menu.
+                MenuBtn {
+                    objectName: "rowVersionsMenu"
+                    visible: row.roomy
+                    MenuItem { objectName: "versionsItem"; text: "Versions…"; enabled: !!row.a.provider; onTriggered: page.showVersions(row.a) }
+                }
                 MenuBtn {
                     objectName: "rowMore"
                     visible: !row.roomy
+                    MenuItem { text: "Versions…"; enabled: !!row.a.provider; onTriggered: page.showVersions(row.a) }
+                    MenuSeparator {}
                     MenuItem { text: row.a.pinned ? "Unpin" : "Pin this version"; onTriggered: backend.setPinned(row.a.key, !row.a.pinned) }
                     MenuItem { text: row.a.ignored ? "Stop ignoring" : "Ignore updates"; onTriggered: backend.setIgnored(row.a.key, !row.a.ignored) }
                     // Hidden menu items still take a line, so they also get no height.
