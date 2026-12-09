@@ -26,7 +26,7 @@ optdepends=(
   'xdg-desktop-portal: native file and folder pickers'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')  # set with updpkgsums after tagging v$pkgver
+sha256sums=('36299125e6610a37d321c74619b138ede7ccc954c047a470a4538b9f9238395d')
 
 build() {
   cd "$pkgname-$pkgver"
