@@ -12,6 +12,8 @@ from omaforge.core.models import AddonDetails, Folder, Release, RemoteAddon, Scr
 from omaforge.core.providers.base import GameContext, Match, Provider, ProviderError
 
 API = "https://api.github.com"
+# GitHub user and organization names: letters, digits and single hyphens, at most 39 characters.
+LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 REPO = re.compile(r"^(?:https?://github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
 
@@ -104,21 +106,38 @@ class GitHub(Provider):
                 pass
         q = urllib.parse.quote(f"{query} topic:wow-addon")
         data = self._api(f"/search/repositories?q={q}&sort=stars&per_page={min(limit, 30)}", ttl=3600)
-        out = []
-        for r in data.get("items", []):
-            out.append(
-                RemoteAddon(
-                    provider=self.name,
-                    id=r["full_name"],
-                    name=r["name"],
-                    author=r["owner"]["login"],
-                    summary=r.get("description") or "",
-                    url=r["html_url"],
-                    favorites=int(r.get("stargazers_count") or 0),
-                    updated=_ts(r.get("pushed_at")),
-                )
-            )
-        return out
+        return [self._from_search(r) for r in data.get("items", [])]
+
+    def by_author(self, author: str, ctx: GameContext, limit: int = 100) -> list[RemoteAddon]:
+        """Repositories owned by this user or organization that carry the wow-addon topic.
+
+        The search qualifier `user:` covers organizations too. GitHub answers 422 when
+        the account does not exist, which here just means no addons.
+        """
+        author = author.strip()
+        if not LOGIN.match(author):
+            return []
+        q = urllib.parse.quote(f"user:{author} topic:wow-addon")
+        try:
+            data = self._api(f"/search/repositories?q={q}&sort=stars&per_page={min(limit, 100)}", ttl=3600)
+        except HttpError as e:
+            if e.status == 422:
+                return []
+            raise
+        return [self._from_search(r) for r in data.get("items", [])
+                if r["owner"]["login"].lower() == author.lower()]
+
+    def _from_search(self, r: dict) -> RemoteAddon:
+        return RemoteAddon(
+            provider=self.name,
+            id=r["full_name"],
+            name=r["name"],
+            author=r["owner"]["login"],
+            summary=r.get("description") or "",
+            url=r["html_url"],
+            favorites=int(r.get("stargazers_count") or 0),
+            updated=_ts(r.get("pushed_at")),
+        )
 
     def _release_json(self, release: dict) -> dict | None:
         asset = next((a for a in release.get("assets", []) if a["name"] == "release.json"), None)

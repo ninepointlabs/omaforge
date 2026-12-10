@@ -15,6 +15,7 @@ Rectangle {
     readonly property bool roomy: room >= 32 + (number > 0 ? 42 : 0) + 42 + 56 + 160 + providerLabel.implicitWidth
                                            + pageBtn.implicitWidth + 92 + 100 + 4 * 12
     signal detailsRequested()
+    signal authorRequested(string author)  // the author's name was clicked; CurseForge's first if several
     signal starToggling()
 
     height: 74
@@ -70,7 +71,30 @@ Rectangle {
                 spacing: 8
                 Layout.fillWidth: true
                 Label2 { text: row.r.name; font.pixelSize: 14; Layout.maximumWidth: row.width * 0.45 }
-                Label2 { text: row.r.author ? "by " + row.r.author : ""; dim: true; font.pixelSize: 12; Layout.fillWidth: true }
+                Label2 {
+                    id: authorLabel
+                    objectName: "authorLabel"
+                    text: row.r.author ? "by " + row.r.author : ""
+                    dim: !authorMouse.containsMouse
+                    font.pixelSize: 12
+                    font.underline: authorMouse.containsMouse
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    // Its own MouseArea, so a click here searches instead of opening the details.
+                    MouseArea {
+                        id: authorMouse
+                        objectName: "authorMouse"
+                        anchors.fill: parent
+                        enabled: !!row.r.author
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: row.authorRequested(row.r.author.split(",")[0].trim())
+                    }
+                    ToolTip.visible: authorMouse.containsMouse
+                    ToolTip.delay: 600
+                    ToolTip.text: "Search for addons by " + row.r.author.split(",")[0].trim()
+                }
+                Item { Layout.fillWidth: true }
             }
             Label2 {
                 Layout.fillWidth: true

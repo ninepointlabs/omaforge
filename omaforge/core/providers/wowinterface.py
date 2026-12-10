@@ -90,6 +90,16 @@ class WoWInterface(Provider):
         scored.sort(key=lambda s: (s[0], s[1]))
         return [self._remote(e, ctx) for _, _, e in scored[:limit]]
 
+    def by_author(self, author: str, ctx: GameContext, limit: int = 100) -> list[RemoteAddon]:
+        """The file list names each addon's author (UIAuthorName); match it exactly, most downloaded first."""
+        want = _norm(author)
+        if not want:
+            return []
+        entries = [e for e in self._filelist()
+                   if _norm(e.get("UIAuthorName") or "") == want and self.compatible(e, ctx)]
+        entries.sort(key=lambda e: -int(e.get("UIDownloadTotal") or 0))
+        return [self._remote(e, ctx) for e in entries[:limit]]
+
     explore_sorts = ("popular", "downloads", "updated", "favorites", "name")
 
     def find_by_folders(self, folders: list[str], ctx: GameContext) -> str | None:

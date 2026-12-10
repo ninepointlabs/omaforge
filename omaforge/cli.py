@@ -201,14 +201,20 @@ def cmd_search(m: Manager, args) -> int:
     unknown = [p for p in providers or [] if p not in m.providers]
     if unknown:
         raise ManagerError(f"unknown or disabled provider {unknown[0]!r}")
-    results, errors = m.search(client, " ".join(args.query), providers)
+    query = " ".join(args.query)
+    if not query.strip() and not (args.author or "").strip():
+        raise ManagerError("give a search query, --author NAME, or both")
+    results, errors = m.search(client, query, providers, author=args.author)
     if SEARCH_SORTS[args.sort]:
         results.sort(key=SEARCH_SORTS[args.sort])
     rows, header = _addon_rows(results[: args.limit])
     text = _table(rows, header) if rows else "no results"
     if not rows and "github" in m.providers and "github" in (providers or m.providers):
-        text += ("\nGitHub search only finds repositories tagged wow-addon; "
-                 "for any other, give owner/repo (e.g. omaforge install github:funkydude/BugSack)")
+        if args.author or "author:" in query.lower():
+            text += "\nGitHub author search only finds that account's repositories tagged wow-addon"
+        else:
+            text += ("\nGitHub search only finds repositories tagged wow-addon; "
+                     "for any other, give owner/repo (e.g. omaforge install github:funkydude/BugSack)")
     for p, e in errors.items():
         text += f"\n{p}: {e}"
     _out(args, {"results": [r.to_dict() for r in results], "errors": errors}, text)
@@ -499,8 +505,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-backup", action="store_true", help="skip the WTF backup before a bulk update")
     s.add_argument("--notify", action="store_true", help="send a desktop notification with the result")
     s.set_defaults(fn=cmd_update)
-    s = sub.add_parser("search", parents=[common], help="search enabled providers")
-    s.add_argument("query", nargs="+")
+    s = sub.add_parser(
+        "search", parents=[common], help="search enabled providers",
+        description="Search enabled providers. Exact name matches come first.\n\n"
+                    "To list one author's addons use --author NAME or put author:NAME in the\n"
+                    "query (author:\"two words\" for names with spaces); other words narrow\n"
+                    "that list. A query that is exactly an author's name also lists that\n"
+                    "author's addons.",
+        epilog="examples: omaforge search -c forever --author ninepointlabs\n"
+               "          omaforge search -c forever author:ninepointlabs rogue\n"
+               "          omaforge search -c forever \"forever rogue\"",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    s.add_argument("query", nargs="*", help="words to search for; may include author:NAME")
+    s.add_argument("-a", "--author", help="list this author's addons (CurseForge or WoWInterface author, GitHub user or org)")
     s.add_argument("-p", "--provider", action="append", help="limit to a provider (repeatable)")
     s.add_argument("-n", "--limit", type=int, default=25)
     s.add_argument("-s", "--sort", choices=tuple(SEARCH_SORTS), default="relevance")

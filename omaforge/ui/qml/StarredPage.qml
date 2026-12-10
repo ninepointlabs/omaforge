@@ -8,6 +8,7 @@ ColumnLayout {
     id: page
     spacing: 0
     signal showDetails(var addon)
+    signal authorRequested(string author)
     property string filter: ""
     property bool notInstalledOnly: false
     // The width the window has for this page. The narrow layouts follow this, not the page's
@@ -93,6 +94,7 @@ ColumnLayout {
             width: list.width
             room: page.room
             onDetailsRequested: page.showDetails(r)
+            onAuthorRequested: function (name) { page.authorRequested(name) }
             onStarToggling: list.keepY = list.contentY
         }
 
