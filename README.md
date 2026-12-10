@@ -81,7 +81,7 @@ Other words in the search narrow the list. A search that is exactly an
 author's name also shows that author's addons. On GitHub this finds the
 user's or organization's repositories tagged `wow-addon`.
 
-![Search results for WeakAuras, sorted by downloads](docs/screenshots/search.png)
+![Search for author:Stanzilla: WeakAuras and the rest of their addons, with the author link under the pointer](docs/screenshots/search.png)
 
 **See before you install.** Click any addon for its full description,
 screenshots and links from its source. Click a screenshot to see it full

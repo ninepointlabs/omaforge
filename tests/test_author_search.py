@@ -335,8 +335,11 @@ def test_app_clicking_an_author_searches_their_addons(wow_root, tmp_path):
                 if found:
                     return found
 
-        author = find(win.contentItem(), "by funkydude")
-        assert author is not None
+        label = find(win.contentItem(), "by funkydude")
+        assert label is not None
+        author = next(c for c in label.childItems() if c.objectName() == "authorMouse")
+        # The click area covers the name only, not the rest of the line.
+        assert 0 < author.width() <= label.property("contentWidth") + 1 < label.width()
         QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, author.mapToScene(author.boundingRect().center()).toPoint())
         wait(app, backend)
         assert win.findChild(QObject, "searchQuery").property("text") == "author:funkydude"

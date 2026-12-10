@@ -79,12 +79,13 @@ Rectangle {
                     font.pixelSize: 12
                     font.underline: authorMouse.containsMouse
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
-                    // Its own MouseArea, so a click here searches instead of opening the details.
+                    // Its own MouseArea over just the name, so a click here searches instead of
+                    // opening the details, and the empty space after it still opens them.
                     MouseArea {
                         id: authorMouse
                         objectName: "authorMouse"
-                        anchors.fill: parent
+                        width: Math.min(parent.contentWidth, parent.width)
+                        height: parent.height
                         enabled: !!row.r.author
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -94,7 +95,6 @@ Rectangle {
                     ToolTip.delay: 600
                     ToolTip.text: "Search for addons by " + row.r.author.split(",")[0].trim()
                 }
-                Item { Layout.fillWidth: true }
             }
             Label2 {
                 Layout.fillWidth: true
