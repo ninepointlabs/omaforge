@@ -17,6 +17,11 @@ ColumnLayout {
     readonly property var unusable: backend.providers.filter(function (p) { return !p.available })
 
     function focusSearch() { query.forceActiveFocus(); query.selectAll() }
+    // List one author's addons, as if "author:name" had been typed.
+    function searchAuthor(name) {
+        query.text = /\s/.test(name) ? 'author:"' + name + '"' : "author:" + name
+        run()
+    }
     function run() {
         var chosen = page.usable.filter(function (p) { return !page.disabledProviders[p.name] })
                                 .map(function (p) { return p.name })
@@ -42,7 +47,7 @@ ColumnLayout {
             Layout.column: 0
             Layout.fillWidth: true
             Layout.minimumWidth: 120
-            placeholderText: "Search addons for " + (backend.client.label || "this client") + ", or paste a GitHub repo"
+            placeholderText: "Search addons for " + (backend.client.label || "this client") + ", author:name, or paste a GitHub repo"
             onAccepted: page.run()
         }
         RowLayout {
@@ -131,7 +136,12 @@ ColumnLayout {
         }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
-        delegate: AddonRow { width: list.width; room: page.room; onDetailsRequested: page.showDetails(r) }
+        delegate: AddonRow {
+            width: list.width
+            room: page.room
+            onDetailsRequested: page.showDetails(r)
+            onAuthorRequested: function (name) { page.searchAuthor(name) }
+        }
 
         Label2 {
             anchors.centerIn: parent
@@ -139,7 +149,7 @@ ColumnLayout {
             dim: true
             horizontalAlignment: Text.AlignHCenter
             text: page.lastQuery ? "Nothing found for \"" + page.lastQuery + "\" on " + (backend.client.label || "this client")
-                                 : "Search " + page.usable.map(function (p) { return p.label }).join(", ") + ".\nResults only show addons with a build for " + (backend.client.label || "this client") + ".\nFor the most popular addons, see Explore."
+                                 : "Search " + page.usable.map(function (p) { return p.label }).join(", ") + ".\nType author:name, or click an author, to list that author's addons.\nResults only show addons with a build for " + (backend.client.label || "this client") + ".\nFor the most popular addons, see Explore."
         }
     }
 }

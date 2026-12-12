@@ -70,6 +70,10 @@ class Provider(ABC):
     @abstractmethod
     def search(self, query: str, ctx: GameContext, limit: int = 50) -> list[RemoteAddon]: ...
 
+    def by_author(self, author: str, ctx: GameContext, limit: int = 100) -> list[RemoteAddon]:
+        """Addons whose author is exactly `author` (case ignored); empty if the source can't tell."""
+        return []
+
     @abstractmethod
     def get_addon(self, addon_id: str, ctx: GameContext) -> RemoteAddon: ...
 

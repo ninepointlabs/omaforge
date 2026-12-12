@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 THEMES = Path("/usr/share/omarchy/themes")
+SEARCH_QUERY = "author:Stanzilla"  # an author search: WeakAuras and the rest of Stanzilla's addons
 DETAILS_ADDON = "3358"  # CurseForge: Deadly Boss Mods, which has a screenshot gallery
 
 
@@ -86,9 +87,10 @@ def main() -> int:
         ("explore-forever", lambda: (backend.selectClient(client("forever")), win.setProperty("pageIndex", 1),
                                      backend.loadExplore("wowinterface", "favorites", ""))),
         (None, lambda: backend.selectClient(client("retail"))),
-        ("search", lambda: (win.setProperty("pageIndex", 2),
-                            set_search_sort(),
-                            backend.search("weakauras", [s["name"] for s in backend.providers if s["available"]]))),
+        (None, lambda: (win.setProperty("pageIndex", 2),
+                        set_search_query(),
+                        backend.search(SEARCH_QUERY, [s["name"] for s in backend.providers if s["available"]]))),
+        ("search", lambda: hover_author()),
         ("backups", lambda: (win.setProperty("pageIndex", 4), backend.loadBackups())),
     ]
     for name in args.themes.split(","):
@@ -104,10 +106,23 @@ def main() -> int:
     def close_details():
         QMetaObject.invokeMethod(engine.rootObjects()[0].findChild(QObject, "details"), "close")
 
-    def set_search_sort():
+    def set_search_query():
         root = engine.rootObjects()[0]
-        root.findChild(QObject, "searchQuery").setProperty("text", "weakauras")
-        root.findChild(QObject, "searchSort").setProperty("currentIndex", 1)  # Most downloaded
+        root.findChild(QObject, "searchQuery").setProperty("text", SEARCH_QUERY)
+        root.findChild(QObject, "searchSort").setProperty("currentIndex", 0)  # Relevance
+
+    def hover_author():
+        # Point at the first result's author, so the shot shows it is a link (underline and tooltip).
+        from PySide6.QtTest import QTest
+
+        def find(item):
+            if item.objectName() == "authorMouse" and item.isVisible() and item.isEnabled():
+                return item
+            return next((f for f in map(find, item.childItems()) if f), None)
+
+        area = find(win.contentItem())
+        if area is not None:
+            QTest.mouseMove(win, area.mapToScene(area.boundingRect().center()).toPoint())
 
     step = {"i": 0}
 

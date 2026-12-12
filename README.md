@@ -71,10 +71,17 @@ WoWInterface's favorites are the closest signals, so those are what omaforge
 shows.
 
 **Search across sources** and sort the results by downloads, popularity,
-favorites, recent updates or name. Paste a GitHub URL to install straight from
-a repository's releases.
+favorites, recent updates or name. An addon whose name matches your search
+exactly comes first, whichever source it is on. Paste a GitHub URL to install
+straight from a repository's releases.
 
-![Search results for WeakAuras, sorted by downloads](docs/screenshots/search.png)
+**Search by author.** Type `author:name` (or `author:"two words"`) to list
+everything that author has made, or click the author's name on any result.
+Other words in the search narrow the list. A search that is exactly an
+author's name also shows that author's addons. On GitHub this finds the
+user's or organization's repositories tagged `wow-addon`.
+
+![Search for author:Stanzilla: WeakAuras and the rest of their addons, with the author link under the pointer](docs/screenshots/search.png)
 
 **See before you install.** Click any addon for its full description,
 screenshots and links from its source. Click a screenshot to see it full
@@ -293,6 +300,7 @@ omaforge update --all --notify    # update every client; WTF is backed up first
 omaforge explore -c forever       # top 25 Forever addons on CurseForge
 omaforge explore -p wowi --sort favorites -n 50
 omaforge search weakauras --sort downloads
+omaforge search -c forever --author ninepointlabs   # or: search author:ninepointlabs
 omaforge install curseforge:2382 github:DeadlyBossMods/DeadlyBossMods wowi:11190
 omaforge pin|unpin|ignore|unignore <addon>
 omaforge channel <addon> beta
@@ -310,6 +318,9 @@ omaforge setup omarchy [--keybind KEYS] [--remove]
 - Addons can be named by key, folder or title.
 - `-c` picks a client by game (`retail`, `forever`), folder (`classic_beta`) or key.
 - Every command takes `--json` for scripts and `--offline` to use cached data only.
+- `search --author NAME` (or `author:NAME` in the query) lists that author's
+  addons on every source: CurseForge and WoWInterface by the author field, GitHub
+  by the owner's repositories tagged `wow-addon`. Other words narrow the list.
 - `install-zip` takes a path or a file name from `omaforge downloads`. `--force`
   installs a zip built for another game version and takes over folders another
   addon owns.

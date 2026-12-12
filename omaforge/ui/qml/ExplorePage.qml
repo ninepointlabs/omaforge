@@ -7,6 +7,7 @@ ColumnLayout {
     id: page
     spacing: 0
     signal showDetails(var addon)
+    signal authorRequested(string author)
     // The width the window has for this page. The narrow layouts follow this, not the page's
     // own width, which can't shrink below what the wide layout needs.
     property real room: width
@@ -110,6 +111,7 @@ ColumnLayout {
             room: page.room
             number: index + 1
             onDetailsRequested: page.showDetails(r)
+            onAuthorRequested: function (name) { page.authorRequested(name) }
         }
         footer: Item {
             width: list.width

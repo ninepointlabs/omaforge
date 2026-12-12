@@ -13,6 +13,7 @@ from omaforge.core import backup as backupmod
 from omaforge.core import cf_app_import as cfimport
 from omaforge.core import discovery, flavors, install, scan
 from omaforge.core import downloads as dlmod
+from omaforge.core import search as searchmod
 from omaforge.core.discovery import Client
 from omaforge.core.flavors import parse_version
 from omaforge.core.http import Http, HttpError
@@ -312,8 +313,17 @@ class Manager:
         return result
 
     # Install / uninstall --------------------------------------------------
-    def search(self, client: Client, query: str, providers: list[str] | None = None) -> tuple[list[RemoteAddon], dict[str, str]]:
+    def search(self, client: Client, query: str, providers: list[str] | None = None,
+               author: str | None = None) -> tuple[list[RemoteAddon], dict[str, str]]:
+        """Search the enabled providers.
+
+        `author` (or an `author:name` prefix in the query) lists that author's addons,
+        narrowed by any other words in the query. A plain query that is exactly an
+        author's name also brings in that author's addons. Exact name matches come first.
+        """
         ctx = self.ctx(client)
+        text, prefixed = searchmod.parse_query(query)
+        author = (author or "").strip() or prefixed
         results, errors = [], {}
         for name, p in self.providers.items():
             if providers and name not in providers:
@@ -321,10 +331,19 @@ class Manager:
             if not p.available:
                 continue
             try:
-                results += p.search(query, ctx)
+                if author:
+                    found = p.by_author(author, ctx)
+                    results += [r for r in found if searchmod.matches_text(r, text)] if text else found
+                    continue
+                results += p.search(text, ctx)
             except (ProviderError, HttpError) as e:
                 errors[name] = str(e)
-        return results, errors
+                continue
+            try:
+                results += p.by_author(text, ctx)
+            except (ProviderError, HttpError):
+                pass  # the plain search worked; a failed author lookup is not worth an error
+        return searchmod.rank(searchmod.dedupe(results), text, author or text), errors
 
     def explore_sources(self) -> list[dict]:
         return [{"name": p.name, "label": p.label, "sorts": list(p.explore_sorts)}

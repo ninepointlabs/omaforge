@@ -83,16 +83,43 @@ class CurseForge(Provider):
             external_only=m.get("allowModDistribution") is False,
         )
 
-    def search(self, query: str, ctx: GameContext, limit: int = 50) -> list[RemoteAddon]:
+    def _search(self, ctx: GameContext, limit: int, **filters) -> list[dict]:
         q = urllib.parse.urlencode({
             "gameId": WOW_GAME_ID,
-            "searchFilter": query,
+            **filters,
             "gameVersionTypeId": self._version_type(ctx),
             "sortField": 2,  # popularity
             "sortOrder": "desc",
             "pageSize": min(limit, 50),
         })
-        return [self._remote(m, ctx) for m in self._get(f"/mods/search?{q}", ttl=1800)]
+        return self._get(f"/mods/search?{q}", ttl=1800)
+
+    def search(self, query: str, ctx: GameContext, limit: int = 50) -> list[RemoteAddon]:
+        return [self._remote(m, ctx) for m in self._search(ctx, limit, searchFilter=query)]
+
+    def by_author(self, author: str, ctx: GameContext, limit: int = 100) -> list[RemoteAddon]:
+        """The author's addons for this game.
+
+        /mods/search filters by authorId, a number, and has no lookup by name. Its
+        searchFilter does match author names, so a search for the name (the same
+        request, and cache entry, as a plain search for it) gives the id of any
+        author whose name is exactly that; then authorId lists all their addons.
+        """
+        want = author.strip().lower()
+        if not want:
+            return []
+        ids: list[int] = []
+        for m in self._search(ctx, 50, searchFilter=author.strip()):
+            for a in m.get("authors", []):
+                if (a.get("name") or "").lower() == want and a.get("id") and a["id"] not in ids:
+                    ids.append(a["id"])
+        out, seen = [], set()
+        for author_id in ids[:3]:
+            for m in self._search(ctx, limit, authorId=author_id):
+                if m["id"] not in seen:
+                    seen.add(m["id"])
+                    out.append(self._remote(m, ctx))
+        return out
 
     explore_sorts = ("popular", "downloads", "updated", "name")
 

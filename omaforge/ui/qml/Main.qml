@@ -307,9 +307,19 @@ ApplicationWindow {
                     onShowDetails: function (a) { details.show(a) }
                     onShowVersions: function (a) { versions.show(a) }
                 }
-                ExplorePage { id: explore; room: win.pageWidth; onShowDetails: function (a) { details.show(a) } }
+                ExplorePage {
+                    id: explore
+                    room: win.pageWidth
+                    onShowDetails: function (a) { details.show(a) }
+                    onAuthorRequested: function (name) { win.go(2); search.searchAuthor(name) }
+                }
                 SearchPage { id: search; room: win.pageWidth; onShowDetails: function (a) { details.show(a) } }
-                StarredPage { id: starredPage; room: win.pageWidth; onShowDetails: function (a) { details.show(a) } }
+                StarredPage {
+                    id: starredPage
+                    room: win.pageWidth
+                    onShowDetails: function (a) { details.show(a) }
+                    onAuthorRequested: function (name) { win.go(2); search.searchAuthor(name) }
+                }
                 BackupsPage { room: win.pageWidth; onConfirm: function (t, m, c, d, a) { confirm.ask(t, m, c, d, a) } }
                 DownloadsPage { id: downloadsPage; room: win.pageWidth; onConfirm: function (t, m, c, d, a) { confirm.ask(t, m, c, d, a) } }
                 SettingsPage {
